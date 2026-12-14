@@ -38,7 +38,7 @@ TypeScript owns the logic: what to scan, how to reconcile, what to show. Kotlin 
    5. Runs `PRAGMA foreign_keys=ON` and `PRAGMA journal_mode=WAL`, then the migrations.
    6. Marks scans left `running` as `failed / INTERRUPTED`.
 
-   The JS key string is overwritten after use and never stored in state.
+   JS drops its reference to the key after the `PRAGMA` and never stores it in state. JS strings are immutable, so copies may remain in the heap until garbage collection (see SECURITY.md).
 3. **Failures** map to typed codes and the Recovery screen:
 
    | Code | Cause |
@@ -46,12 +46,19 @@ TypeScript owns the logic: what to scan, how to reconcile, what to show. Kotlin 
    | `KEY_BLOB_MISSING` | Database exists but the blob is gone |
    | `KEY_INVALIDATED` | Keystore alias gone or permanently invalidated |
    | `UNWRAP_FAILED` | GCM tag mismatch: tampered or corrupt blob |
-   | `KEYSTORE_UNAVAILABLE` | Keystore cannot be used |
+   | `KEYSTORE_UNAVAILABLE` | Keystore cannot be used right now (may be transient) |
    | `WRONG_KEY` | Decryption check failed |
    | `MIGRATION_FAILED` | A migration failed |
    | `OPEN_FAILED` | The database could not be opened |
+   | `RESET_FAILED` | Reset could not delete the database; the key was kept |
 
-4. **Reset.** Closes the database, deletes `chort.db` (with its WAL/SHM files), deletes the blob and the Keystore alias, then reopens fresh.
+   The Recovery screen offers **Try again** (re-run the open) and **Reset Chort index** (with confirmation).
+
+4. **Reset.**
+   1. Closes the database through the driver queue, so queued work finishes first.
+   2. Deletes `chort.db` (with its WAL/SHM files).
+   3. **Only if the file is gone**, deletes the blob and the Keystore alias. Otherwise it reports `RESET_FAILED` and keeps the key.
+   4. Reopens fresh.
 
 ## Transactions (important)
 
@@ -82,12 +89,13 @@ expo-sqlite's `withExclusiveTransactionAsync` opens a **new native connection**,
 
 **MediaScanner** queries `MediaStore.Files("external")` for image and video rows.
 - **Paging** is keyset (`_id > lastId ORDER BY _id LIMIT n`): Bundle query args on API 30+, sort-order `LIMIT` before that. Thousands of items stream in constant memory without skips or duplicates.
-- **Read-only:** it never opens a file. A source-safety test (`__tests__/nativeSourceSafety.test.js`) fails the build if production Kotlin contains MediaStore `delete/update/insert`, output streams or `android.util.Log`.
+- **Read-only:** it never opens a file. A Jest source-safety test (`__tests__/nativeSourceSafety.test.js`) fails the test suite if production Kotlin contains MediaStore `delete/update/insert`, output streams or `android.util.Log`.
+- **Provider failure:** if MediaStore returns no cursor, the call fails with `MEDIASTORE_UNAVAILABLE`, so the scan ends `failed` and nothing is marked missing.
 - **Row mapping** (`MediaRowMapper`, JVM-tested):
   - `dateTakenMs` = `DATE_TAKEN`, or `DATE_ADDED×1000` when missing.
   - `dateModifiedMs` = `DATE_MODIFIED×1000`.
   - A zero width or height becomes `null`; duration is kept for videos only.
-  - `volume` = `VOLUME_NAME` (API 29+), else `external_primary`.
+  - `volume` = `VOLUME_NAME` (API 29+). Below API 29 it is derived from the file path: `/storage/1A2B-3C4D/…` becomes `1a2b-3c4d`, anything else `external_primary`. Mounted volumes come from `StorageManager`, so items on a removed SD card are not marked missing. The below-29 path has JVM tests only; there was no API 24–28 device or emulator run.
 
 ## Scan algorithm (`src/media/scan.ts`)
 
@@ -102,6 +110,11 @@ expo-sqlite's `withExclusiveTransactionAsync` opens a **new native connection**,
 6. Finish the job as `completed`, `cancelled` (no reconciliation) or `failed` (with an error code; rows already written are kept).
 
 `applyScopeChange(next)` saves the scope. Narrowing to albums deletes other albums' index rows only.
+
+**One scan at a time.**
+- `runScan` refuses to start while another scan is running (`ALREADY_RUNNING`), because overlapping scans could mark each other's freshly seen items as missing.
+- Scope changes are refused during a scan.
+- Leaving the Scan screen cancels the scan.
 
 ## Permissions flow (`src/media/permissions.ts`)
 

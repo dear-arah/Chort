@@ -26,10 +26,10 @@ Every result below was observed in this session. **Emulator** results are labele
 
 | Suite | Count | Result | Command |
 |---|---|---|---|
-| Jest (DB, migrations, repositories, driver, scan, permissions, UI, plugin, source safety, self-test, logger) | 78 | **78 passed** | `npm test` |
+| Jest (DB, migrations, repositories, driver, scan, permissions, UI, plugin, source safety, self-test, logger) | 85 | **85 passed** | `npm test` |
 | TypeScript | — | **0 errors** | `npx tsc --noEmit` |
-| Kotlin JVM: MediaRowMapperTest | 6 | **6 passed** | `./gradlew :chort-native:testDebugUnitTest` |
-| Kotlin instrumented: KeyVaultTest (9) + MediaScannerTest (5) | 14 | **14/14 on API 33, 14/14 on API 31; API 34: KeyVault 9/9, MediaScanner 5/5** | `./gradlew :chort-native:connectedDebugAndroidTest` |
+| Kotlin JVM: MediaRowMapperTest | 9 | **9 passed** (incl. pre-API-29 SD-card volume mapping) | `./gradlew :chort-native:testDebugUnitTest` |
+| Kotlin instrumented: KeyVaultTest (9) + MediaScannerTest (5) | 14 | **14/14 on API 34 (after review fixes), 14/14 on API 33, 14/14 on API 31** | `./gradlew :chort-native:connectedDebugAndroidTest` |
 | Release permission check | — | **PASS**: no INTERNET, no WRITE_EXTERNAL_STORAGE | `scripts/verify-release-permissions.sh` |
 | Fresh-clone check (clone → `npm ci` → Jest + tsc) | — | **PASS** | see "Repository issue" below |
 
@@ -138,6 +138,19 @@ Note: on API 31 the device-side `am broadcast MEDIA_SCANNER_SCAN_FILE` call bloc
 | 4 | `WRITE_EXTERNAL_STORAGE` merged into the release manifest by expo-file-system | release APK | `tools:node="remove"`; the check script fails on it | `securityPlugin.test.js` |
 | 5 | **Repository:** `.gitignore` pattern `android/` also hid `modules/chort-native/android`, so the Kotlin sources were missing from GitHub after PR #3 | fresh-clone review | Root-anchored patterns; sources committed | fresh-clone Jest/tsc + module compile |
 | 6 | Test-only: MediaScannerTest inserted media without `IS_PENDING`, so Android 13 filled dimensions asynchronously | API 33 emulator | Publish via `IS_PENDING` | the test itself |
+
+## Fixes from the final code review
+
+An independent reviewer read the whole codebase and found no critical issues. These six important issues were fixed test-first, and the release build was re-verified on the API 34 emulator: permission check PASS, launch + scan + reconcile PASS, no Chort ANRs.
+
+| # | Issue | Fix | Test |
+|---|---|---|---|
+| R1 | On Android 7–9 (API 24–28), items on a removed SD card would be marked missing (all rows were labeled primary storage) | Volume derived from the file path; mounted volumes from `StorageManager` | `MediaRowMapperTest` (JVM). **Not device-tested: no API 24–28 image was run.** |
+| R2 | A null MediaStore cursor looked like "no items", so the whole index could turn missing | Kotlin throws `MEDIASTORE_UNAVAILABLE`; the scan fails without reconciling | `scan.test.ts` (first-page failure) |
+| R3 | Two overlapping scans could mark each other's items missing | Single-flight `runScan`; leaving the Scan screen cancels; scope changes refused during a scan | `scan.test.ts` (overlap refused) |
+| R4 | Library could append a page twice (repeated `onEndReached`) | In-flight guard and functional state update | `screens.test.tsx` (mutation-checked) |
+| R5 | Recovery offered only a destructive reset; transient Keystore errors were reported as permanent | **Try again** button; `getKey` failures map to `KEYSTORE_UNAVAILABLE`, a missing alias to `KEY_INVALIDATED` | `screens.test.tsx`; KeyVault 9/9 on API 34 |
+| R6 | Reset deleted the key even when the database file could not be deleted | Key kept and `RESET_FAILED` shown; close goes through the driver queue | `open.test.ts`, `expoDriver.test.ts` |
 
 ## Known limitations and observations
 

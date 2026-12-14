@@ -37,8 +37,13 @@ class KeyVault(
       if (databaseExists) throw ChortKeyException(ChortErrors.KEY_BLOB_MISSING)
       return create(ks)
     }
-    val kek = (try { ks.getKey(alias, null) } catch (e: Exception) { null }) as? SecretKey
-      ?: throw ChortKeyException(ChortErrors.KEY_INVALIDATED)
+    // Alias gone = permanently invalidated. A failure to load it may be transient.
+    if (!ks.containsAlias(alias)) throw ChortKeyException(ChortErrors.KEY_INVALIDATED)
+    val kek = try {
+      ks.getKey(alias, null) as? SecretKey
+    } catch (e: Exception) {
+      throw ChortKeyException(ChortErrors.KEYSTORE_UNAVAILABLE)
+    } ?: throw ChortKeyException(ChortErrors.KEYSTORE_UNAVAILABLE)
     return unwrap(kek, blobFile.readBytes())
   }
 

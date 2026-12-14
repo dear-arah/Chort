@@ -16,6 +16,8 @@ data class RowValues(
   val dateModifiedSec: Long?,
   val bucketId: String?,
   val bucketName: String?,
+  /** File path (_data); read only below API 29 to tell SD-card items apart. */
+  val dataPath: String? = null,
 ) {
   companion object {
     // MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE / MEDIA_TYPE_VIDEO
@@ -28,10 +30,17 @@ data class RowValues(
 object MediaRowMapper {
   const val PRIMARY_VOLUME = "external_primary"
 
+  private val SECONDARY = Regex("^/storage/([0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})/")
+
+  /** "/storage/1A2B-3C4D/..." → "1a2b-3c4d" (the volume's UUID, as MediaStore names it on API 29+); else primary. */
+  fun volumeFromPath(path: String?): String =
+    path?.let { SECONDARY.find(it)?.groupValues?.get(1)?.lowercase() } ?: PRIMARY_VOLUME
+
   fun map(row: RowValues, sdkInt: Int): Map<String, Any?> {
     val isVideo = row.mediaType == RowValues.MEDIA_TYPE_VIDEO
-    // Before API 29 there is no VOLUME_NAME and URIs use the "external" volume.
-    val volume = if (sdkInt >= 29) row.volumeName ?: PRIMARY_VOLUME else PRIMARY_VOLUME
+    // Before API 29 there is no VOLUME_NAME: derive it from the path so items on a
+    // removed SD card are not mistaken for deleted ones. URIs use "external".
+    val volume = if (sdkInt >= 29) row.volumeName ?: PRIMARY_VOLUME else volumeFromPath(row.dataPath)
     val uriVolume = if (sdkInt >= 29) volume else "external"
     val collection = if (isVideo) "video" else "images"
     return mapOf(

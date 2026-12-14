@@ -9,9 +9,10 @@ const EXPLANATIONS: Record<string, string> = {
   KEYSTORE_UNAVAILABLE: "The phone's secure key store could not be used, so the index could not be unlocked.",
   MIGRATION_FAILED: "Chort's index could not be upgraded to this version.",
   OPEN_FAILED: "Chort's index could not be opened.",
+  RESET_FAILED: "Chort's index could not be deleted, so its key was kept. Close Chort and try again.",
 };
 
-export function RecoveryView({ code, onReset }: { code: string; onReset: () => void }) {
+export function RecoveryView({ code, onReset, onRetry }: { code: string; onReset: () => void; onRetry?: () => void }) {
   const confirm = () =>
     Alert.alert(
       'Reset Chort index?',
@@ -26,6 +27,7 @@ export function RecoveryView({ code, onReset }: { code: string; onReset: () => v
       <Text style={styles.title}>Chort needs attention</Text>
       <Text style={styles.body}>{EXPLANATIONS[code] ?? EXPLANATIONS.OPEN_FAILED}</Text>
       <Text style={styles.muted}>Code: {code}</Text>
+      {onRetry && <Button title="Try again" onPress={onRetry} />}
       <Button title="Reset Chort index" kind="danger" onPress={confirm} />
     </View>
   );

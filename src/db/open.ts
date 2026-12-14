@@ -26,7 +26,8 @@ function defaultDeps(): OpenDeps {
     getKey: (exists) => native.getDatabaseKey(exists),
     openRaw: async () => {
       const raw = await sqlite.openDatabaseAsync(DATABASE_NAME);
-      return { db: createExpoDriver(raw), close: () => raw.closeAsync() };
+      const driver = createExpoDriver(raw);
+      return { db: driver, close: () => driver.close() };
     },
   };
 }
@@ -81,6 +82,7 @@ export async function openChortDatabase(deps: OpenDeps = defaultDeps()): Promise
 export interface ResetDeps {
   close: () => Promise<void>;
   deleteDatabase: (name: string) => Promise<void>;
+  databaseExists: () => Promise<boolean>;
   resetKey: () => Promise<void>;
 }
 
@@ -90,12 +92,23 @@ export interface ResetDeps {
  */
 export async function resetChortDatabase(deps: ResetDeps): Promise<void> {
   await deps.close().catch(() => {});
-  await deps.deleteDatabase(DATABASE_NAME).catch(() => {});
+  try {
+    await deps.deleteDatabase(DATABASE_NAME);
+  } catch {
+    // Fine only if the file is already gone. Otherwise keep the key, so the
+    // existing database is not left behind without one.
+    if (await deps.databaseExists()) throw new ChortDbError('RESET_FAILED');
+  }
   await deps.resetKey();
 }
 
 export function defaultResetDeps(close: () => Promise<void>): ResetDeps {
   const native = require('../../modules/chort-native') as typeof import('../../modules/chort-native');
   const sqlite = require('expo-sqlite') as typeof import('expo-sqlite');
-  return { close, deleteDatabase: (name) => sqlite.deleteDatabaseAsync(name), resetKey: () => native.resetDatabaseKey() };
+  return {
+    close,
+    deleteDatabase: (name) => sqlite.deleteDatabaseAsync(name),
+    databaseExists: () => native.databaseExists(),
+    resetKey: () => native.resetDatabaseKey(),
+  };
 }

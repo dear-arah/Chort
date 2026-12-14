@@ -10,7 +10,7 @@ import type { SqlDriver, SqlParam } from './driver';
  * and every call is serialized through a queue so no other statement can
  * interleave with an open transaction.
  */
-export function createExpoDriver(db: SQLiteDatabase): SqlDriver {
+export function createExpoDriver(db: SQLiteDatabase): SqlDriver & { close(): Promise<void> } {
   let tail: Promise<unknown> = Promise.resolve();
 
   function enqueue<T>(op: () => Promise<T>): Promise<T> {
@@ -36,6 +36,8 @@ export function createExpoDriver(db: SQLiteDatabase): SqlDriver {
   };
 
   return {
+    /** Closes after every queued operation (including an open transaction) has finished. */
+    close: () => enqueue(() => db.closeAsync()),
     exec: (sql) => enqueue(() => direct.exec(sql)),
     run: (sql, params) => enqueue(() => direct.run(sql, params)),
     all: <T>(sql: string, params?: SqlParam[]) => enqueue(() => direct.all<T>(sql, params)),
