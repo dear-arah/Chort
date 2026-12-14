@@ -32,7 +32,8 @@
         {
           "useSQLCipher": true
         }
-      ]
+      ],
+      "./plugins/withChortSecurity"
     ],
     "experiments": {
       "typedRoutes": true,
