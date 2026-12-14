@@ -1,5 +1,5 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, Linking, Text, View } from 'react-native';
 import * as native from '../../modules/chort-native';
 import * as mediaRepo from '../db/repositories/mediaRepo';
@@ -24,6 +24,7 @@ export default function Home() {
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [blocked, setBlocked] = useState(false);
+  const loadingMore = useRef(false);
 
   const load = useCallback(async () => {
     const level = await native.getAccessLevel();
@@ -47,10 +48,20 @@ export default function Home() {
     await load();
   };
 
+  // FlatList can fire onEndReached several times before state updates; load one page at a time.
   const loadMore = async () => {
-    if (state.kind !== 'library' || state.items.length >= state.counts.total) return;
-    const more = await mediaRepo.list(db, { limit: PAGE, offset: state.items.length });
-    setState({ ...state, items: [...state.items, ...more] });
+    if (loadingMore.current || state.kind !== 'library' || state.items.length >= state.counts.total) return;
+    loadingMore.current = true;
+    try {
+      const more = await mediaRepo.list(db, { limit: PAGE, offset: state.items.length });
+      setState((prev) => {
+        if (prev.kind !== 'library') return prev;
+        const seen = new Set(prev.items.map((i) => i.id));
+        return { ...prev, items: [...prev.items, ...more.filter((i) => !seen.has(i.id))] };
+      });
+    } finally {
+      loadingMore.current = false;
+    }
   };
 
   if (state.kind === 'loading') return <Screen />;
@@ -96,6 +107,7 @@ export default function Home() {
         <Button title="Change selection" kind="secondary" onPress={ask} />
       )}
       <FlatList
+        testID="library-list"
         data={items}
         keyExtractor={(i) => String(i.id)}
         onEndReached={loadMore}

@@ -20,7 +20,7 @@ export interface ScanResult extends ScanCounts {
   errorCode?: string;
 }
 
-export type ScanErrorCode = 'SCOPE_REQUIRED' | 'DENIED';
+export type ScanErrorCode = 'SCOPE_REQUIRED' | 'DENIED' | 'ALREADY_RUNNING';
 
 export class ScanError extends Error {
   readonly code: ScanErrorCode;
@@ -38,8 +38,27 @@ export interface ScanOptions {
   onProgress?: (seen: number) => void;
 }
 
-/** Reads metadata page by page (read-only) and reconciles the index. */
+let scanInFlight = false;
+
+/** True while a scan is running (used to keep scope changes and scans from overlapping). */
+export const isScanRunning = () => scanInFlight;
+
+/**
+ * Reads metadata page by page (read-only) and reconciles the index.
+ * Only one scan may run at a time: overlapping scans could mark each other's
+ * freshly seen items as missing.
+ */
 export async function runScan(db: SqlDriver, native: ScanNative, opts: ScanOptions = {}): Promise<ScanResult> {
+  if (scanInFlight) throw new ScanError('ALREADY_RUNNING');
+  scanInFlight = true;
+  try {
+    return await runScanExclusive(db, native, opts);
+  } finally {
+    scanInFlight = false;
+  }
+}
+
+async function runScanExclusive(db: SqlDriver, native: ScanNative, opts: ScanOptions): Promise<ScanResult> {
   const now = opts.now ?? Date.now;
   const pageSize = opts.pageSize ?? 500;
 
@@ -94,6 +113,7 @@ export async function runScan(db: SqlDriver, native: ScanNative, opts: ScanOptio
 
 /** Saves the user's scope choice. Narrowing to albums drops other albums' rows from the index (never media). */
 export async function applyScopeChange(db: SqlDriver, next: ScanScope, now: number): Promise<void> {
+  if (scanInFlight) throw new ScanError('ALREADY_RUNNING');
   await db.transaction(async (tx) => {
     await settingsRepo.set(tx, 'scanScope', next, now);
     if (next.mode === 'buckets') await mediaRepo.removeNotInBuckets(tx, next.bucketIds);

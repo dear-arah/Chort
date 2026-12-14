@@ -83,6 +83,7 @@ test('resetChortDatabase closes, deletes db and key, never anything else', async
   await resetChortDatabase({
     close: async () => void calls.push('close'),
     deleteDatabase: async (name: string) => void calls.push(`delete:${name}`),
+    databaseExists: async () => false,
     resetKey: async () => void calls.push('resetKey'),
   });
   expect(calls).toEqual(['close', 'delete:chort.db', 'resetKey']);
@@ -96,7 +97,23 @@ test('resetChortDatabase still resets the key when the db file is already gone',
     deleteDatabase: async () => {
       throw new Error('not found');
     },
+    databaseExists: async () => false,
     resetKey,
   });
   expect(resetKey).toHaveBeenCalled();
+});
+
+test('reset keeps the key when the database file could not be deleted', async () => {
+  const { resetChortDatabase } = require('../open');
+  const resetKey = jest.fn(async () => {});
+  const err = await resetChortDatabase({
+    close: async () => {},
+    deleteDatabase: async () => {
+      throw new Error('DeleteDatabaseException');
+    },
+    databaseExists: async () => true,
+    resetKey,
+  }).catch((e: unknown) => e);
+  expect((err as { code: string }).code).toBe('RESET_FAILED');
+  expect(resetKey).not.toHaveBeenCalled();
 });

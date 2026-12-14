@@ -154,3 +154,27 @@ test('applyScopeChange to buckets removes other buckets rows', async () => {
   expect(await statuses(db)).toEqual({ 2: 'accessible' });
   await expect(settingsRepo.get(db, 'scanScope')).resolves.toEqual({ mode: 'buckets', bucketIds: ['b2'] });
 });
+
+test('a second scan while one is running is refused and does not mark anything', async () => {
+  const db = await freshDb();
+  const { native } = fakeNative({ items: many(6) });
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const slow = { ...native, queryMediaPage: async (...a: Parameters<typeof native.queryMediaPage>) => { await gate; return native.queryMediaPage(...a); } };
+  const first = runScan(db, slow, { pageSize: 2 });
+  const err = await runScan(db, native, { pageSize: 2 }).catch((e) => e);
+  expect(err).toBeInstanceOf(ScanError);
+  expect(err.code).toBe('ALREADY_RUNNING');
+  release();
+  await expect(first).resolves.toMatchObject({ status: 'completed', seen: 6 });
+  expect(Object.values(await statuses(db)).every((s) => s === 'accessible')).toBe(true);
+});
+
+test('a scan can run again after the previous one failed', async () => {
+  const db = await freshDb();
+  const { native, state } = fakeNative({ items: many(2) });
+  state.failOnCall = 1;
+  await runScan(db, native).catch(() => {});
+  state.failOnCall = 0;
+  await expect(runScan(db, native)).resolves.toMatchObject({ status: 'completed' });
+});

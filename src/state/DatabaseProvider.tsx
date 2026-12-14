@@ -36,7 +36,12 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
 
   const reset = useCallback(async () => {
     const close = state.kind === 'ready' ? state.handle.close : async () => {};
-    await resetChortDatabase(defaultResetDeps(close));
+    try {
+      await resetChortDatabase(defaultResetDeps(close));
+    } catch (e) {
+      setState({ kind: 'error', code: e instanceof ChortDbError ? e.code : 'RESET_FAILED' });
+      return;
+    }
     await open();
   }, [state, open]);
 
@@ -47,7 +52,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
       </View>
     );
   }
-  if (state.kind === 'error') return <RecoveryView code={state.code} onReset={reset} />;
+  if (state.kind === 'error') return <RecoveryView code={state.code} onReset={reset} onRetry={open} />;
   return (
     <DbContext.Provider value={state.handle.db}>
       <ControlsContext.Provider value={{ reset }}>{children}</ControlsContext.Provider>

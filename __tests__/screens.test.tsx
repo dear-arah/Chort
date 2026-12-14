@@ -108,6 +108,45 @@ test('recovery shows reset for WRONG_KEY', async () => {
   expect(screen.getByText('Reset Chort index')).toBeTruthy();
 });
 
+test('recovery offers a non-destructive Try again', async () => {
+  const { RecoveryView } = require('../src/components/RecoveryView');
+  const onRetry = jest.fn();
+  await render(<RecoveryView code="KEYSTORE_UNAVAILABLE" onReset={jest.fn()} onRetry={onRetry} />);
+  fireEvent.press(screen.getByText('Try again'));
+  expect(onRetry).toHaveBeenCalled();
+});
+
+test('library loads the next page only once while a load is in flight', async () => {
+  mockNative.getAccessLevel.mockResolvedValue('partial');
+  mockMedia.count.mockResolvedValue({ total: 120, accessible: 120, missing: 0, revoked: 0 });
+  const item = (id: number) => ({
+    id, mediaStoreId: id, volume: 'external_primary', uri: `content://${id}`, mediaType: 'image', mimeType: 'image/png',
+    displayName: `img${id}.png`, sizeBytes: 1, width: 1, height: 1, durationMs: null, dateTakenMs: 0, dateModifiedMs: 0,
+    bucketId: 'b', bucketName: 'B', accessStatus: 'accessible', firstIndexedAt: 0, lastSeenAt: 0, lastScanJobId: 1,
+  });
+  let resolveMore!: (v: unknown) => void;
+  mockMedia.list
+    .mockResolvedValueOnce(Array.from({ length: 50 }, (_, i) => item(i + 1)) as never)
+    .mockImplementationOnce(() => new Promise((r) => (resolveMore = r)) as never);
+  const Home = require('../src/app/index').default;
+  await render(<Home />);
+  await screen.findByText('img1.png');
+  const list = screen.getByTestId('library-list');
+  fireEvent(list, 'endReached');
+  fireEvent(list, 'endReached');
+  fireEvent(list, 'endReached');
+  expect(mockMedia.list).toHaveBeenCalledTimes(2);
+  expect(mockMedia.list).toHaveBeenLastCalledWith(expect.anything(), { limit: 50, offset: 50 });
+  resolveMore(Array.from({ length: 50 }, (_, i) => item(i + 51)));
+  mockMedia.list.mockResolvedValueOnce([] as never);
+  await waitFor(() => {
+    fireEvent(list, 'endReached');
+    expect(mockMedia.list).toHaveBeenCalledTimes(3);
+  });
+  // The page was appended exactly once, so the next request starts at 100.
+  expect(mockMedia.list).toHaveBeenLastCalledWith(expect.anything(), { limit: 50, offset: 100 });
+});
+
 test('licenses list SQLCipher and every runtime dependency', async () => {
   const { notices } = require('../src/licenses/notices');
   const names = notices.map((n: { name: string }) => n.name);

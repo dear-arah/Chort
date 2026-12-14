@@ -68,3 +68,20 @@ test('returns the transaction result', async () => {
   const { db } = fakeDb();
   await expect(createExpoDriver(db).transaction(async () => 42)).resolves.toBe(42);
 });
+
+test('close waits for an in-flight transaction to finish', async () => {
+  const { db, log, release } = fakeDb();
+  const closeAsync = jest.fn(async () => void log.push('CLOSE'));
+  (db as unknown as { closeAsync: typeof closeAsync }).closeAsync = closeAsync;
+  const driver = createExpoDriver(db);
+  const tx = driver.transaction(async (t) => {
+    await t.run('SLOW');
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  const closed = driver.close();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(closeAsync).not.toHaveBeenCalled();
+  release();
+  await Promise.all([tx, closed]);
+  expect(log).toEqual(['BEGIN IMMEDIATE', 'SLOW', 'COMMIT', 'CLOSE']);
+});
