@@ -1,17 +1,118 @@
-import { Text, View, StyleSheet } from "react-native";
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { FlatList, Text, View } from 'react-native';
+import * as native from '../../modules/chort-native';
+import * as mediaRepo from '../db/repositories/mediaRepo';
+import * as settingsRepo from '../db/repositories/settingsRepo';
+import type { AccessLevel, MediaItem, ScanScope } from '../db/types';
+import { Button, styles } from '../components/ui';
+import { formatBytes, formatDate, formatDimensions, formatDuration } from '../format';
+import { requestMediaAccess } from '../media/permissions';
+import { resolveScope } from '../media/scope';
+import { useDb } from '../state/DatabaseProvider';
 
-export default function Index() {
+const PAGE = 50;
+
+type Counts = Awaited<ReturnType<typeof mediaRepo.count>>;
+type State =
+  | { kind: 'loading' }
+  | { kind: 'denied' }
+  | { kind: 'library'; level: AccessLevel; counts: Counts; items: MediaItem[] };
+
+export default function Home() {
+  const db = useDb();
+  const router = useRouter();
+  const [state, setState] = useState<State>({ kind: 'loading' });
+
+  const load = useCallback(async () => {
+    const level = await native.getAccessLevel();
+    if (level === 'denied') return setState({ kind: 'denied' });
+    if (level === 'full' && resolveScope(level, await settingsRepo.get<ScanScope>(db, 'scanScope')) === 'SCOPE_REQUIRED') {
+      router.replace('/scope');
+      return;
+    }
+    const [counts, items] = await Promise.all([mediaRepo.count(db), mediaRepo.list(db, { limit: PAGE, offset: 0 })]);
+    setState({ kind: 'library', level, counts, items });
+  }, [db, router]);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
+  const ask = async () => {
+    await requestMediaAccess();
+    await load();
+  };
+
+  const loadMore = async () => {
+    if (state.kind !== 'library' || state.items.length >= state.counts.total) return;
+    const more = await mediaRepo.list(db, { limit: PAGE, offset: state.items.length });
+    setState({ ...state, items: [...state.items, ...more] });
+  };
+
+  if (state.kind === 'loading') return <View style={styles.screen} />;
+
+  if (state.kind === 'denied') {
+    return (
+      <View style={styles.screen}>
+        <Text style={styles.title}>Welcome to Chort</Text>
+        <Text style={styles.body}>
+          Chort organizes the photos and videos you allow it to see. In this version it reads only their names, sizes,
+          dates, dimensions and lengths. It never changes or deletes them, never uploads anything, and keeps its index
+          encrypted on this phone.
+        </Text>
+        <Text style={styles.muted}>On Android 14 and newer you can choose "Select photos" to share only some items.</Text>
+        <Button title="Allow access" onPress={ask} />
+      </View>
+    );
+  }
+
+  const { counts, items, level } = state;
   return (
-    <View style={styles.container}>
-      <Text>Chort</Text>
+    <View style={styles.screen}>
+      <Text style={styles.body}>
+        {counts.total} indexed · {counts.accessible} available · {counts.missing} missing · {counts.revoked} no access
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Button title="Scan" onPress={() => router.push('/scan')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button title="Settings" kind="secondary" onPress={() => router.push('/settings')} />
+        </View>
+      </View>
+      {level === 'partial' && native.getSdkInt() >= 34 && (
+        <Button title="Change selection" kind="secondary" onPress={ask} />
+      )}
+      <FlatList
+        data={items}
+        keyExtractor={(i) => String(i.id)}
+        onEndReached={loadMore}
+        ListEmptyComponent={<Text style={styles.muted}>Nothing indexed yet. Tap Scan.</Text>}
+        renderItem={({ item }) => <MediaRow item={item} />}
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-});
+function MediaRow({ item }: { item: MediaItem }) {
+  const details = [
+    item.mediaType,
+    formatBytes(item.sizeBytes),
+    formatDimensions(item.width, item.height),
+    formatDuration(item.durationMs),
+  ].filter(Boolean);
+  return (
+    <View style={styles.row}>
+      <Text style={styles.body}>{item.displayName ?? 'Untitled'}</Text>
+      <Text style={styles.muted}>
+        {details.join(' · ')} · {formatDate(item.dateTakenMs)}
+      </Text>
+      <Text style={[styles.badge, { backgroundColor: item.accessStatus === 'accessible' ? '#e3f1e6' : '#fbe9e7' }]}>
+        {item.accessStatus}
+      </Text>
+    </View>
+  );
+}
