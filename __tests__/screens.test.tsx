@@ -1,0 +1,102 @@
+import { Alert } from 'react-native';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import pkg from '../package.json';
+
+const mockNative = {
+  getAccessLevel: jest.fn(),
+  getSdkInt: jest.fn(() => 34),
+  listBuckets: jest.fn(async () => []),
+  queryMediaPage: jest.fn(),
+  getMountedVolumes: jest.fn(async () => ['external_primary']),
+};
+jest.mock('../modules/chort-native', () => mockNative);
+
+const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() };
+jest.mock('expo-router', () => ({
+  useRouter: () => mockRouter,
+  useFocusEffect: (cb: () => void) => require('react').useEffect(cb, []),
+  Link: ({ children }: { children: React.ReactNode }) => children,
+  Stack: { Screen: () => null },
+}));
+
+const mockDb = { reset: jest.fn(async () => {}) };
+jest.mock('../src/state/DatabaseProvider', () => ({
+  useDb: () => ({}),
+  useDatabaseControls: () => mockDb,
+}));
+
+const mockSettings = { get: jest.fn(), set: jest.fn() };
+jest.mock('../src/db/repositories/settingsRepo', () => mockSettings);
+const mockMedia = {
+  count: jest.fn(async () => ({ total: 0, accessible: 0, missing: 0, revoked: 0 })),
+  list: jest.fn(async () => []),
+  clearIndex: jest.fn(async () => {}),
+};
+jest.mock('../src/db/repositories/mediaRepo', () => mockMedia);
+
+beforeEach(() => jest.clearAllMocks());
+
+test('denied shows onboarding with an allow button', async () => {
+  mockNative.getAccessLevel.mockResolvedValue('denied');
+  const Home = require('../src/app/index').default;
+  await render(<Home />);
+  expect(await screen.findByText('Allow access')).toBeTruthy();
+  expect(screen.getByText(/never uploads/i)).toBeTruthy();
+});
+
+test('full access without a saved scope goes to album choice', async () => {
+  mockNative.getAccessLevel.mockResolvedValue('full');
+  mockSettings.get.mockResolvedValue(null);
+  const Home = require('../src/app/index').default;
+  await render(<Home />);
+  await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/scope'));
+});
+
+test('library shows counts and item metadata', async () => {
+  mockNative.getAccessLevel.mockResolvedValue('partial');
+  mockMedia.count.mockResolvedValue({ total: 1, accessible: 0, missing: 0, revoked: 1 });
+  mockMedia.list.mockResolvedValue([
+    {
+      id: 1, mediaStoreId: 1, volume: 'external_primary', uri: 'content://x', mediaType: 'video', mimeType: 'video/mp4',
+      displayName: 'clip.mp4', sizeBytes: 2048, width: 1920, height: 1080, durationMs: 3500, dateTakenMs: 0,
+      dateModifiedMs: 0, bucketId: 'b', bucketName: 'Camera', accessStatus: 'revoked', firstIndexedAt: 0, lastSeenAt: 0, lastScanJobId: 1,
+    },
+  ] as never);
+  const Home = require('../src/app/index').default;
+  await render(<Home />);
+  expect(await screen.findByText('clip.mp4')).toBeTruthy();
+  expect(screen.getByText(/1920×1080/)).toBeTruthy();
+  expect(screen.getByText(/0:03/)).toBeTruthy();
+  expect(screen.getByText('revoked')).toBeTruthy();
+  expect(screen.getByText('Change selection')).toBeTruthy();
+});
+
+test('clear index asks for confirmation and states originals are kept', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  mockSettings.get.mockResolvedValue({ mode: 'all' });
+  const Settings = require('../src/app/settings').default;
+  await render(<Settings />);
+  fireEvent.press(await screen.findByText('Clear index'));
+  expect(alert).toHaveBeenCalled();
+  expect(alert.mock.calls[0][1]).toContain('photos and videos on your phone are not deleted');
+  expect(mockMedia.clearIndex).not.toHaveBeenCalled();
+  const confirm = (alert.mock.calls[0][2] as { text: string; onPress?: () => void }[]).find((b) => b.text === 'Clear');
+  await confirm!.onPress!();
+  expect(mockMedia.clearIndex).toHaveBeenCalled();
+});
+
+test('recovery shows reset for WRONG_KEY', async () => {
+  const { RecoveryView } = require('../src/components/RecoveryView');
+  await render(<RecoveryView code="WRONG_KEY" onReset={jest.fn()} />);
+  expect(screen.getByText(/could not be unlocked/i)).toBeTruthy();
+  expect(screen.getByText('Reset Chort index')).toBeTruthy();
+});
+
+test('licenses list SQLCipher and every runtime dependency', async () => {
+  const { notices } = require('../src/licenses/notices');
+  const names = notices.map((n: { name: string }) => n.name);
+  expect(names).toContain('SQLCipher Community Edition');
+  for (const dep of Object.keys(pkg.dependencies)) expect(names).toContain(dep);
+  const sqlcipher = notices.find((n: { name: string }) => n.name === 'SQLCipher Community Edition');
+  expect(sqlcipher.text).toContain('Copyright (c) 2008-2024, ZETETIC LLC');
+});
