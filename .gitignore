@@ -1,0 +1,27 @@
+# Local planning docs (never published)
+docs/superpowers/
+.superpowers/
+
+# Dependencies / build output
+node_modules/
+android/
+ios/
+.expo/
+dist/
+web-build/
+coverage/
+/test-artifacts/
+
+# Secrets and signing material
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+.env*
+local.properties
+
+# Misc
+*.log
+.DS_Store
