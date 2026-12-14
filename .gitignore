@@ -25,3 +25,12 @@ local.properties
 # Misc
 *.log
 .DS_Store
+
+# Expo / native extras
+expo-env.d.ts
+.kotlin/
+*.orig.*
+*.mobileprovision
+.metro-health-check*
+*.tsbuildinfo
+example/
