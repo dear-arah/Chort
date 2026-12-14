@@ -10,8 +10,16 @@ export function mediaPermissionsFor(sdkInt: number): Permission[] {
   return [P.READ_EXTERNAL_STORAGE];
 }
 
+export interface AccessRequestResult {
+  level: AccessLevel;
+  /** Android will not show the prompt again; the user must allow access in system settings. */
+  blocked: boolean;
+}
+
 /** Shows the system permission dialog; on Android 14+ the user can pick "Select photos". */
-export async function requestMediaAccess(): Promise<AccessLevel> {
-  await PermissionsAndroid.requestMultiple(mediaPermissionsFor(native.getSdkInt()));
-  return native.getAccessLevel();
+export async function requestMediaAccess(): Promise<AccessRequestResult> {
+  const results = await PermissionsAndroid.requestMultiple(mediaPermissionsFor(native.getSdkInt()));
+  const level = await native.getAccessLevel();
+  const neverAsk = Object.values(results).some((r) => r === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN);
+  return { level, blocked: level === 'denied' && neverAsk };
 }

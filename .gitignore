@@ -4,8 +4,8 @@ docs/superpowers/
 
 # Dependencies / build output
 node_modules/
-android/
-ios/
+/android/
+/ios/
 .expo/
 dist/
 web-build/
@@ -34,3 +34,8 @@ expo-env.d.ts
 .metro-health-check*
 *.tsbuildinfo
 example/
+
+# Native module build output
+modules/*/android/build/
+modules/*/android/.cxx/
+modules/*/android/.gradle/

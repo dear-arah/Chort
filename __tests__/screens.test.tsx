@@ -11,6 +11,8 @@ const mockNative = {
 };
 jest.mock('../modules/chort-native', () => mockNative);
 
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
@@ -42,6 +44,20 @@ test('denied shows onboarding with an allow button', async () => {
   await render(<Home />);
   expect(await screen.findByText('Allow access')).toBeTruthy();
   expect(screen.getByText(/never uploads/i)).toBeTruthy();
+});
+
+test('blocked permission offers to open system settings', async () => {
+  mockNative.getAccessLevel.mockResolvedValue('denied');
+  const perms = require('../src/media/permissions');
+  jest.spyOn(perms, 'requestMediaAccess').mockResolvedValue({ level: 'denied', blocked: true });
+  const { Linking } = require('react-native');
+  const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+  const Home = require('../src/app/index').default;
+  await render(<Home />);
+  fireEvent.press(await screen.findByText('Allow access'));
+  fireEvent.press(await screen.findByText('Open settings'));
+  expect(open).toHaveBeenCalled();
+  expect(screen.getByText(/won.t show the permission prompt again/i)).toBeTruthy();
 });
 
 test('full access without a saved scope goes to album choice', async () => {

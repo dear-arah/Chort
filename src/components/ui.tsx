@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type ViewProps } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export function Button({ title, onPress, kind = 'primary', disabled }: {
   title: string;
@@ -16,6 +17,12 @@ export function Button({ title, onPress, kind = 'primary', disabled }: {
       <Text style={[styles.buttonText, kind === 'secondary' && styles.secondaryText]}>{title}</Text>
     </Pressable>
   );
+}
+
+/** Screen container that keeps content clear of the system navigation bar (3-button nav included). */
+export function Screen({ style, ...props }: ViewProps) {
+  const insets = useSafeAreaInsets();
+  return <View {...props} style={[styles.screen, { paddingBottom: 16 + insets.bottom }, style]} />;
 }
 
 export function Section({ children }: { children: ReactNode }) {

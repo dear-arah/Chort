@@ -1,11 +1,11 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, Linking, Text, View } from 'react-native';
 import * as native from '../../modules/chort-native';
 import * as mediaRepo from '../db/repositories/mediaRepo';
 import * as settingsRepo from '../db/repositories/settingsRepo';
 import type { AccessLevel, MediaItem, ScanScope } from '../db/types';
-import { Button, styles } from '../components/ui';
+import { Button, Screen, styles } from '../components/ui';
 import { formatBytes, formatDate, formatDimensions, formatDuration } from '../format';
 import { requestMediaAccess } from '../media/permissions';
 import { resolveScope } from '../media/scope';
@@ -23,6 +23,7 @@ export default function Home() {
   const db = useDb();
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [blocked, setBlocked] = useState(false);
 
   const load = useCallback(async () => {
     const level = await native.getAccessLevel();
@@ -42,7 +43,7 @@ export default function Home() {
   );
 
   const ask = async () => {
-    await requestMediaAccess();
+    setBlocked((await requestMediaAccess()).blocked);
     await load();
   };
 
@@ -52,11 +53,11 @@ export default function Home() {
     setState({ ...state, items: [...state.items, ...more] });
   };
 
-  if (state.kind === 'loading') return <View style={styles.screen} />;
+  if (state.kind === 'loading') return <Screen />;
 
   if (state.kind === 'denied') {
     return (
-      <View style={styles.screen}>
+      <Screen>
         <Text style={styles.title}>Welcome to Chort</Text>
         <Text style={styles.body}>
           Chort organizes the photos and videos you allow it to see. In this version it reads only their names, sizes,
@@ -65,13 +66,21 @@ export default function Home() {
         </Text>
         <Text style={styles.muted}>On Android 14 and newer you can choose "Select photos" to share only some items.</Text>
         <Button title="Allow access" onPress={ask} />
-      </View>
+        {blocked && (
+          <>
+            <Text style={styles.body}>
+              Android won't show the permission prompt again. Open Chort's settings, then allow Photos and videos.
+            </Text>
+            <Button title="Open settings" kind="secondary" onPress={() => Linking.openSettings()} />
+          </>
+        )}
+      </Screen>
     );
   }
 
   const { counts, items, level } = state;
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Text style={styles.body}>
         {counts.total} indexed · {counts.accessible} available · {counts.missing} missing · {counts.revoked} no access
       </Text>
@@ -93,7 +102,7 @@ export default function Home() {
         ListEmptyComponent={<Text style={styles.muted}>Nothing indexed yet. Tap Scan.</Text>}
         renderItem={({ item }) => <MediaRow item={item} />}
       />
-    </View>
+    </Screen>
   );
 }
 

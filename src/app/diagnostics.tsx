@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import * as native from '../../modules/chort-native';
-import { Button, styles } from '../components/ui';
+import { Button, Screen, styles } from '../components/ui';
 import { DATABASE_NAME } from '../db/open';
 import { selfTest, type CheckResult } from '../diagnostics/selfTest';
 import { useDb } from '../state/DatabaseProvider';
@@ -41,7 +41,7 @@ export default function DiagnosticsScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Button title="Run encryption self-test" onPress={run} />
       {results?.map((r) => (
         <Text key={r.name} style={styles.body} testID={`selftest-${r.pass ? 'pass' : 'fail'}`}>
@@ -49,6 +49,6 @@ export default function DiagnosticsScreen() {
         </Text>
       ))}
       {backing && <Text style={styles.muted}>Key storage: {backing}</Text>}
-    </View>
+    </Screen>
   );
 }
