@@ -11,6 +11,7 @@ class MediaRowMapperTest {
     width = 1080, height = 2400, durationMs = null,
     dateTakenMs = 1_700_000_000_123, dateAddedSec = 1_700_000_000, dateModifiedSec = 1_700_000_100,
     bucketId = "-1313584517", bucketName = "Screenshots",
+    dataPath = "/storage/emulated/0/Pictures/Screenshots/Screenshot_1.png",
   )
 
   @Test
@@ -58,5 +59,25 @@ class MediaRowMapperTest {
     val m = MediaRowMapper.map(image.copy(volumeName = null), sdkInt = 28)
     assertEquals("external_primary", m["volume"])
     assertEquals("content://media/external/images/media/42", m["uri"])
+  }
+
+  @Test
+  fun pre29SdCardItemGetsItsCardVolume() {
+    val m = MediaRowMapper.map(image.copy(volumeName = null, dataPath = "/storage/1A2B-3C4D/DCIM/a.png"), sdkInt = 28)
+    assertEquals("1a2b-3c4d", m["volume"])
+    assertEquals("content://media/external/images/media/42", m["uri"])
+  }
+
+  @Test
+  fun pre29PrimaryPathStaysPrimary() {
+    assertEquals("external_primary", MediaRowMapper.map(image.copy(volumeName = null), sdkInt = 26)["volume"])
+  }
+
+  @Test
+  fun volumeFromPathHandlesOddPaths() {
+    assertEquals("external_primary", MediaRowMapper.volumeFromPath(null))
+    assertEquals("external_primary", MediaRowMapper.volumeFromPath("/sdcard/DCIM/a.png"))
+    assertEquals("external_primary", MediaRowMapper.volumeFromPath("/storage/self/primary/a.png"))
+    assertEquals("abcd-1234", MediaRowMapper.volumeFromPath("/storage/ABCD-1234/a.png"))
   }
 }

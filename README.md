@@ -50,7 +50,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ## Tests
 
 ```bash
-npm test                              # Jest: 78 tests (DB, migrations, repositories, scan logic, UI, plugin)
+npm test                              # Jest: 85 tests (DB, migrations, repositories, scan logic, UI, plugin)
 npx tsc --noEmit                      # type check
 scripts/verify-release-permissions.sh # builds release APK; fails if INTERNET or WRITE_EXTERNAL_STORAGE present
 cd android && ./gradlew :chort-native:testDebugUnitTest :chort-native:connectedDebugAndroidTest   # Kotlin (needs a device)

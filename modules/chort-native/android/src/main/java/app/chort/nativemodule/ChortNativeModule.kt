@@ -13,6 +13,12 @@ class ChortNativeModule : Module() {
 
   private fun vault() = KeyVault(context)
 
+  private inline fun <T> media(block: () -> T): T = try {
+    block()
+  } catch (e: MediaStoreUnavailableException) {
+    throw CodedException("MEDIASTORE_UNAVAILABLE", "MEDIASTORE_UNAVAILABLE", null)
+  }
+
   private fun dbFile() = java.io.File(java.io.File(context.filesDir, "SQLite"), DATABASE_NAME)
 
   private fun contains(haystack: ByteArray, needle: ByteArray): Boolean {
@@ -70,11 +76,13 @@ class ChortNativeModule : Module() {
     AsyncFunction("getAccessLevel") { MediaAccess.level(context) }
 
     AsyncFunction("queryMediaPage") { afterId: Double, bucketIds: List<String>?, limit: Int ->
-      val page = MediaScanner(context).queryPage(afterId.toLong(), bucketIds, limit)
-      mapOf("items" to page.items, "lastId" to page.lastId?.toDouble())
+      media {
+        val page = MediaScanner(context).queryPage(afterId.toLong(), bucketIds, limit)
+        mapOf("items" to page.items, "lastId" to page.lastId?.toDouble())
+      }
     }
 
-    AsyncFunction("listBuckets") { MediaScanner(context).listBuckets() }
+    AsyncFunction("listBuckets") { media { MediaScanner(context).listBuckets() } }
 
     AsyncFunction("getMountedVolumes") { MediaScanner(context).mountedVolumes() }
   }

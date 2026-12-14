@@ -36,7 +36,7 @@ Every measure below names the test that verifies it. **Status** is what was actu
   - **Verified by:** `throwsUnwrapFailedWhenBlobTampered`, `throwsKeyInvalidatedWhenAliasDeleted`, `throwsKeyBlobMissingWhenDbExistsButBlobMissing`; on device, deleting the blob showed `KEY_BLOB_MISSING`, then a confirmed reset.
   - **Status:** PASS.
 - **Measure:** The key is used once per launch and not retained in JS state.
-  - **Verified by:** code review (`open.ts` clears the local; `DatabaseProvider` holds only the connection).
+  - **Verified by:** code review (`open.ts` drops its reference; `DatabaseProvider` holds only the connection). JS strings are immutable, so the key string and the `PRAGMA` SQL text may persist in the heap until garbage collection.
   - **Status:** not automatically testable; see residual risks.
 
 ### No backup of app data
@@ -68,9 +68,9 @@ Every measure below names the test that verifies it. **Status** is what was actu
 
 ### Originals are never modified
 - **Measure:** The native code has **no** MediaStore write, update, insert or delete calls and no output streams. It reads cursor rows only and never opens media files.
-  - **Verified by:** `nativeSourceSafety.test.js` (fails the build on such calls); on device, the sha256 of every fixture was identical before scanning, after scanning and after Clear index.
+  - **Verified by:** `nativeSourceSafety.test.js` (a Jest test that fails the suite on such calls); on device, the sha256 of every fixture was identical before scanning, after scanning and after Clear index.
   - **Status:** PASS.
-- **Measure:** Clear index, album deselection and Reset delete **database rows and Chort's own files only**.
+- **Measure:** Clear index, album deselection and Reset delete **database rows and Chort's own files only**. Reset keeps the key if the database file cannot be deleted (`RESET_FAILED`), so a database is never left behind without its key.
   - **Verified by:** `repositories.test.ts`, `open.test.ts`; on device, the fixtures were still in MediaStore after Clear and Reset.
   - **Status:** PASS.
 

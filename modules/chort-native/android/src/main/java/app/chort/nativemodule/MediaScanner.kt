@@ -5,10 +5,15 @@ import android.content.Context
 import android.database.Cursor
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.MediaStore
 import android.provider.MediaStore.Files.FileColumns
 
 data class ScanPage(val items: List<Map<String, Any?>>, val lastId: Long?)
+
+/** MediaStore returned no cursor. Must fail the scan, never read as "no items". */
+class MediaStoreUnavailableException : Exception("MEDIASTORE_UNAVAILABLE")
 
 /**
  * Read-only MediaStore access. Pages by _ID (keyset), so thousands of items
@@ -26,7 +31,7 @@ class MediaScanner(private val context: Context) {
     add(FileColumns.MIME_TYPE); add(FileColumns.SIZE); add(FileColumns.WIDTH); add(FileColumns.HEIGHT)
     add(FileColumns.DATE_ADDED); add(FileColumns.DATE_MODIFIED)
     add(DATE_TAKEN); add(DURATION); add(BUCKET_ID); add(BUCKET_DISPLAY_NAME)
-    if (sdk >= 29) add(FileColumns.VOLUME_NAME)
+    if (sdk >= 29) add(FileColumns.VOLUME_NAME) else add(DATA)
   }.toTypedArray()
 
   fun queryPage(afterId: Long, bucketIds: List<String>?, limit: Int): ScanPage {
@@ -38,7 +43,9 @@ class MediaScanner(private val context: Context) {
       args += bucketIds
     }
     val items = mutableListOf<Map<String, Any?>>()
-    query(selection, args.toTypedArray(), "${FileColumns._ID} ASC", limit)?.use { c ->
+    val cursor = query(selection, args.toTypedArray(), "${FileColumns._ID} ASC", limit)
+      ?: throw MediaStoreUnavailableException()
+    cursor.use { c ->
       while (c.moveToNext()) items += MediaRowMapper.map(readRow(c), sdk)
     }
     val lastId = if (items.size < limit) null else items.last()["mediaStoreId"] as Long
@@ -47,7 +54,9 @@ class MediaScanner(private val context: Context) {
 
   fun listBuckets(): List<Map<String, Any>> {
     val counts = linkedMapOf<String, Pair<String, Int>>()
-    context.contentResolver.query(collection, arrayOf(BUCKET_ID, BUCKET_DISPLAY_NAME), baseSelection, null, null)?.use { c ->
+    val cursor = context.contentResolver.query(collection, arrayOf(BUCKET_ID, BUCKET_DISPLAY_NAME), baseSelection, null, null)
+      ?: throw MediaStoreUnavailableException()
+    cursor.use { c ->
       val idCol = c.getColumnIndexOrThrow(BUCKET_ID)
       val nameCol = c.getColumnIndexOrThrow(BUCKET_DISPLAY_NAME)
       while (c.moveToNext()) {
@@ -59,8 +68,14 @@ class MediaScanner(private val context: Context) {
     return counts.map { (id, v) -> mapOf("bucketId" to id, "name" to v.first, "count" to v.second) }
   }
 
-  fun mountedVolumes(): List<String> =
-    if (sdk >= 29) MediaStore.getExternalVolumeNames(context).toList() else listOf(MediaRowMapper.PRIMARY_VOLUME)
+  fun mountedVolumes(): List<String> {
+    if (sdk >= 29) return MediaStore.getExternalVolumeNames(context).toList()
+    val storage = context.getSystemService(StorageManager::class.java)
+    val secondary = storage.storageVolumes
+      .filter { !it.isPrimary && it.state == Environment.MEDIA_MOUNTED && it.uuid != null }
+      .map { it.uuid!!.lowercase() }
+    return listOf(MediaRowMapper.PRIMARY_VOLUME) + secondary
+  }
 
   private fun query(selection: String, args: Array<String>, sort: String, limit: Int): Cursor? =
     if (sdk >= 30) {
@@ -94,6 +109,7 @@ class MediaScanner(private val context: Context) {
       dateModifiedSec = long(FileColumns.DATE_MODIFIED),
       bucketId = str(BUCKET_ID),
       bucketName = str(BUCKET_DISPLAY_NAME),
+      dataPath = if (sdk < 29) str(DATA) else null,
     )
   }
 
@@ -103,5 +119,6 @@ class MediaScanner(private val context: Context) {
     const val DURATION = "duration"
     const val BUCKET_ID = "bucket_id"
     const val BUCKET_DISPLAY_NAME = "bucket_display_name"
+    const val DATA = "_data"
   }
 }

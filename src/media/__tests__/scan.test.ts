@@ -178,3 +178,14 @@ test('a scan can run again after the previous one failed', async () => {
   state.failOnCall = 0;
   await expect(runScan(db, native)).resolves.toMatchObject({ status: 'completed' });
 });
+
+test('MediaStore unavailable on the first page marks nothing missing', async () => {
+  const db = await freshDb();
+  const { native, state } = fakeNative({ items: many(3) });
+  await runScan(db, native);
+  state.calls = 0;
+  state.failOnCall = 1;
+  const err = await runScan(db, native).catch((e) => e);
+  expect(err.code).toBe('QUERY_FAILED');
+  expect(Object.values(await statuses(db)).every((s) => s === 'accessible')).toBe(true);
+});
