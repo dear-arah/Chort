@@ -44,6 +44,20 @@ test('denied shows onboarding with an allow button', async () => {
   expect(screen.getByText(/never uploads/i)).toBeTruthy();
 });
 
+test('blocked permission offers to open system settings', async () => {
+  mockNative.getAccessLevel.mockResolvedValue('denied');
+  const perms = require('../src/media/permissions');
+  jest.spyOn(perms, 'requestMediaAccess').mockResolvedValue({ level: 'denied', blocked: true });
+  const { Linking } = require('react-native');
+  const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+  const Home = require('../src/app/index').default;
+  await render(<Home />);
+  fireEvent.press(await screen.findByText('Allow access'));
+  fireEvent.press(await screen.findByText('Open settings'));
+  expect(open).toHaveBeenCalled();
+  expect(screen.getByText(/won.t show the permission prompt again/i)).toBeTruthy();
+});
+
 test('full access without a saved scope goes to album choice', async () => {
   mockNative.getAccessLevel.mockResolvedValue('full');
   mockSettings.get.mockResolvedValue(null);

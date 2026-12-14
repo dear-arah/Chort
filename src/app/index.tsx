@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, Linking, Text, View } from 'react-native';
 import * as native from '../../modules/chort-native';
 import * as mediaRepo from '../db/repositories/mediaRepo';
 import * as settingsRepo from '../db/repositories/settingsRepo';
@@ -23,6 +23,7 @@ export default function Home() {
   const db = useDb();
   const router = useRouter();
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const [blocked, setBlocked] = useState(false);
 
   const load = useCallback(async () => {
     const level = await native.getAccessLevel();
@@ -42,7 +43,7 @@ export default function Home() {
   );
 
   const ask = async () => {
-    await requestMediaAccess();
+    setBlocked((await requestMediaAccess()).blocked);
     await load();
   };
 
@@ -65,6 +66,14 @@ export default function Home() {
         </Text>
         <Text style={styles.muted}>On Android 14 and newer you can choose "Select photos" to share only some items.</Text>
         <Button title="Allow access" onPress={ask} />
+        {blocked && (
+          <>
+            <Text style={styles.body}>
+              Android won't show the permission prompt again. Open Chort's settings, then allow Photos and videos.
+            </Text>
+            <Button title="Open settings" kind="secondary" onPress={() => Linking.openSettings()} />
+          </>
+        )}
       </View>
     );
   }
