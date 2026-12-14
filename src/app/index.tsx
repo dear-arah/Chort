@@ -5,7 +5,7 @@ import * as native from '../../modules/chort-native';
 import * as mediaRepo from '../db/repositories/mediaRepo';
 import * as settingsRepo from '../db/repositories/settingsRepo';
 import type { AccessLevel, MediaItem, ScanScope } from '../db/types';
-import { Button, styles } from '../components/ui';
+import { Button, Screen, styles } from '../components/ui';
 import { formatBytes, formatDate, formatDimensions, formatDuration } from '../format';
 import { requestMediaAccess } from '../media/permissions';
 import { resolveScope } from '../media/scope';
@@ -53,11 +53,11 @@ export default function Home() {
     setState({ ...state, items: [...state.items, ...more] });
   };
 
-  if (state.kind === 'loading') return <View style={styles.screen} />;
+  if (state.kind === 'loading') return <Screen />;
 
   if (state.kind === 'denied') {
     return (
-      <View style={styles.screen}>
+      <Screen>
         <Text style={styles.title}>Welcome to Chort</Text>
         <Text style={styles.body}>
           Chort organizes the photos and videos you allow it to see. In this version it reads only their names, sizes,
@@ -74,13 +74,13 @@ export default function Home() {
             <Button title="Open settings" kind="secondary" onPress={() => Linking.openSettings()} />
           </>
         )}
-      </View>
+      </Screen>
     );
   }
 
   const { counts, items, level } = state;
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Text style={styles.body}>
         {counts.total} indexed · {counts.accessible} available · {counts.missing} missing · {counts.revoked} no access
       </Text>
@@ -102,7 +102,7 @@ export default function Home() {
         ListEmptyComponent={<Text style={styles.muted}>Nothing indexed yet. Tap Scan.</Text>}
         renderItem={({ item }) => <MediaRow item={item} />}
       />
-    </View>
+    </Screen>
   );
 }
 

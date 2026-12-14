@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import * as native from '../../modules/chort-native';
-import { Button, styles } from '../components/ui';
+import { Button, Screen, styles } from '../components/ui';
 import { runScan, ScanError, type ScanResult } from '../media/scan';
 import { useDb } from '../state/DatabaseProvider';
 
@@ -33,7 +33,7 @@ export default function ScanScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Text style={styles.body}>Reads metadata only. Photos and videos are never opened, changed or copied.</Text>
       {running ? (
         <>
@@ -50,6 +50,6 @@ export default function ScanScreen() {
         </Text>
       )}
       {error && <Text style={styles.body}>{error}</Text>}
-    </View>
+    </Screen>
   );
 }

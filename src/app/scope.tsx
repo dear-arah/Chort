@@ -4,7 +4,7 @@ import { FlatList, Switch, Text, View } from 'react-native';
 import * as native from '../../modules/chort-native';
 import * as settingsRepo from '../db/repositories/settingsRepo';
 import type { ScanScope } from '../db/types';
-import { Button, styles } from '../components/ui';
+import { Button, Screen, styles } from '../components/ui';
 import { applyScopeChange } from '../media/scan';
 import { useDb } from '../state/DatabaseProvider';
 
@@ -39,7 +39,7 @@ export default function ScopeScreen() {
   };
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Text style={styles.body}>
         Chort can see your whole gallery. Choose what it should index. Albums you leave out are removed from Chort's
         index; your photos and videos are never touched.
@@ -63,6 +63,6 @@ export default function ScopeScreen() {
         />
       )}
       <Button title="Save" onPress={save} disabled={!everything && selected.size === 0} />
-    </View>
+    </Screen>
   );
 }

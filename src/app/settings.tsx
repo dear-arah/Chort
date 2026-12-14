@@ -4,7 +4,7 @@ import { Alert, Text, View } from 'react-native';
 import * as mediaRepo from '../db/repositories/mediaRepo';
 import * as settingsRepo from '../db/repositories/settingsRepo';
 import type { ScanScope } from '../db/types';
-import { Button, Section, styles } from '../components/ui';
+import { Button, Screen, Section, styles } from '../components/ui';
 import { useDatabaseControls, useDb } from '../state/DatabaseProvider';
 
 function describe(scope: ScanScope | null) {
@@ -51,7 +51,7 @@ export default function SettingsScreen() {
     );
 
   return (
-    <View style={styles.screen}>
+    <Screen>
       <Section>
         <Text style={styles.muted}>What Chort indexes</Text>
         <Text style={styles.body}>{describe(scope)}</Text>
@@ -64,6 +64,6 @@ export default function SettingsScreen() {
       </Section>
       <Button title="Open-source licenses" kind="secondary" onPress={() => router.push('/licenses')} />
       {__DEV__ && <Button title="Diagnostics" kind="secondary" onPress={() => router.push('/diagnostics')} />}
-    </View>
+    </Screen>
   );
 }

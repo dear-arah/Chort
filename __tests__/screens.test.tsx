@@ -11,6 +11,8 @@ const mockNative = {
 };
 jest.mock('../modules/chort-native', () => mockNative);
 
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);
+
 const mockRouter = { replace: jest.fn(), push: jest.fn(), back: jest.fn() };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
